@@ -1,19 +1,22 @@
 import tkinter as tk
 from PIL import Image, ImageTk
-import winsound  # Bypassa o Pygame e usa o sistema do Windows
+import pygame
 import random
 import os
-import threading  # Necessário para o som rodar de fundo sem travar o Tkinter
 
 class JumpscareApp:
     def __init__(self, root):
         self.root = root
         self.root.title("T E R M I N A L . E X E")
         
+        # Modo tela cheia (ESC para sair)
         self.root.attributes("-fullscreen", True)
         self.root.configure(bg="black")
         self.root.bind("<Escape>", lambda e: self.root.destroy())
         self.root.config(cursor="none")
+
+        pygame.mixer.init()
+        self.carregar_audio_ambiente()
 
         self.senha_secreta = "SOCORRO"
         self.foto_jumpscare = None
@@ -23,21 +26,19 @@ class JumpscareApp:
         self.largura = self.root.winfo_screenwidth()
         self.altura = self.root.winfo_screenheight()
 
-        # Inicia o áudio ambiente em uma Thread separada para não travar o visual
-        self.tocar_audio_ambiente()
         self.iniciar_interface_enigma()
 
-    def tocar_audio_ambiente(self):
-        def loop_audio():
-            try:
-                pasta_do_script = os.path.dirname(os.path.abspath(__file__))
-                caminho_audio = os.path.join(pasta_do_script, "analoghorror.wav")
-                # SND_LOOP (toca infinito) + SND_ASYNC (não trava o código)
-                winsound.PlaySound(caminho_audio, winsound.SND_FILENAME | winsound.SND_LOOP | winsound.SND_ASYNC)
-            except Exception as e:
-                print(f"Erro no áudio ambiente: {e}")
-        
-        threading.Thread(target=loop_audio, daemon=True).start()
+    def carregar_audio_ambiente(self):
+        try:
+            # Descobre a pasta exata onde o script está salvo
+            pasta_do_script = os.path.dirname(os.path.abspath(__file__))
+            caminho_audio = os.path.join(pasta_do_script, "analoghorror.mp3")
+
+            pygame.mixer.music.load(caminho_audio) 
+            pygame.mixer.music.set_volume(0.3)
+            pygame.mixer.music.play(-1)
+        except Exception as e:
+            print(f"Erro ao carregar áudio de ambiente: {e}")
 
     # --- FASE 1: O ENIGMA PSICOLÓGICO ---
 
@@ -47,7 +48,7 @@ class JumpscareApp:
             "s i s t e m a  c o r r o m p i d o\n\n"
             "dica: junte as maiúsculas para destrancar a porta...\n\n"
             "Søfrendø_nø_e§curø...\n"
-            "nãø_cøn§igø  dørmir_ø_vaziO\n"
+            "nãø_cøn§igø_dørmir_ø_vaziO\n"
             "męu_Cørpo_dói...\n"
             "ø_męu_røstø_dęrrętę... O\n"
             "Ręz€_pør_nó§\n"
@@ -102,10 +103,7 @@ class JumpscareApp:
 
     def falso_crash(self, contagem=0):
         if contagem == 0:
-            try:
-                winsound.PlaySound(None, winsound.SND_PURGE) # Para o som ambiente imediatamente
-            except:
-                pass
+            pygame.mixer.music.stop()
             self.root.config(cursor="none")
             
         cores = ["black", "grey", "blue", "black", "white"]
@@ -126,27 +124,22 @@ class JumpscareApp:
     def gatilho_jumpscare(self):
         self.botao_macabro.destroy()
         try:
-            pasta_do_script = os.path.dirname(os.path.abspath(__file__))
-            caminho_susto = os.path.join(pasta_do_script, "susto.wav")
-            winsound.PlaySound(caminho_susto, winsound.SND_FILENAME | winsound.SND_ASYNC)
-        except Exception as e:
-            print(f"Erro no áudio do susto: {e}")
+            pygame.mixer.music.load("susto.mp3")
+            pygame.mixer.music.play()
+        except:
+            pass
 
         self.root.after(2500, self.mostrar_jumpscare)
 
     def mostrar_jumpscare(self):
         try:
-            pasta_do_script = os.path.dirname(os.path.abspath(__file__))
-            caminho_img = os.path.join(pasta_do_script, "jumpscare.jpg")
-            
-            imagem = Image.open(caminho_img)
+            imagem = Image.open("jumpscare.jpg")
             imagem = imagem.resize((self.largura, self.altura))
             self.foto_jumpscare = ImageTk.PhotoImage(imagem)
             self.id_imagem = self.canvas.create_image(self.largura//2, self.altura//2, image=self.foto_jumpscare)
             
             self.efeito_distorcao(0)
-        except Exception as e:
-            print(f"Erro na imagem: {e}")
+        except:
             self.iniciar_fase_final()
 
     def efeito_distorcao(self, frame):
@@ -177,6 +170,7 @@ class JumpscareApp:
     # --- FASE 4: O FIM COM GLITCH E SANGUE ---
 
     def iniciar_fase_final(self):
+        # Guardamos a referência do texto para poder aplicar o glitch nele depois
         self.id_texto_final = self.canvas.create_text(
             self.largura//2, self.altura//2, 
             text="V O C Ê  O  L I B E R T O U", 
@@ -203,10 +197,11 @@ class JumpscareApp:
             })
             
         self.animar_sangue()
-        self.efeito_glitch_final()
+        self.efeito_glitch_final() # Inicia o glitch da frase em paralelo
 
     def animar_sangue(self):
         alguem_escorrendo = False
+        
         for t in self.trilhas_sangue:
             if t["y_atual"] < t["y_limite"]:
                 t["y_atual"] += t["vel"]
@@ -217,16 +212,20 @@ class JumpscareApp:
             self.root.after(20, self.animar_sangue)
 
     def efeito_glitch_final(self):
+        """Aplica um efeito contínuo de distorção visual e tremor na frase final."""
+        # 1. Tremor caótico na posição do texto
         dx = random.randint(-8, 8)
         dy = random.randint(-8, 8)
         self.canvas.coords(self.id_texto_final, (self.largura//2) + dx, (self.altura//2) + dy)
         
+        # 2. Mudança cromática e falha na cor do texto
         cores_glitch_texto = ["#8b0000", "#ff0000", "#4a0000", "#1a0000", "#a8a2a2"]
         if random.random() > 0.8:
             self.canvas.itemconfig(self.id_texto_final, fill=random.choice(cores_glitch_texto))
         else:
-            self.canvas.itemconfig(self.id_texto_final, fill="#8b0000")
+            self.canvas.itemconfig(self.id_texto_final, fill="#8b0000") # Volta pro vermelho padrão
             
+        # 3. Barras de interferência horizontais cruzando a frase aleatoriamente
         self.canvas.delete("barra_glitch_final")
         if random.random() > 0.6:
             for _ in range(random.randint(1, 4)):
@@ -240,8 +239,10 @@ class JumpscareApp:
                     fill=cor_barra, tags="barra_glitch_final", outline=""
                 )
         
+        # Executa em intervalos irregulares para parecer uma falha mecânica/sobrenatural real
         self.root.after(random.randint(30, 100), self.efeito_glitch_final)
 
+# --- INICIALIZAÇÃO ---
 if __name__ == "__main__":
     janela = tk.Tk()
     app = JumpscareApp(janela)
